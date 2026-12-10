@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalkulator Harga</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --accent-soft: #eff6ff; --ok: #047857;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: var(--bg); color: var(--text); padding: 24px;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main {
+    width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 28px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  h1 { margin: 0 0 4px; font-size: 1.375rem; }
+  p.sub { margin: 0 0 24px; color: var(--muted); font-size: .9rem; }
+  label { display: block; font-size: .875rem; font-weight: 600; margin-bottom: 6px; }
+  .field { margin-bottom: 16px; }
+  .wrap { position: relative; }
+  .wrap span {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: .9rem; pointer-events: none;
+  }
+  .pre span { left: 12px; } .pre input { padding-left: 40px; }
+  .suf span { right: 12px; } .suf input { padding-right: 36px; }
+  input {
+    width: 100%; padding: 10px 12px; font: inherit; color: inherit;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+  input[aria-invalid="true"] { border-color: #dc2626; }
+  .err { color: #dc2626; font-size: .8rem; margin-top: 4px; min-height: 1em; }
+  .result { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .row { display: flex; justify-content: space-between; padding: 4px 0; font-variant-numeric: tabular-nums; }
+  .row .k { color: var(--muted); }
+  .row.disc .v { color: var(--ok); }
+  .total {
+    margin-top: 12px; background: var(--accent-soft); border-radius: 8px; padding: 14px 16px;
+    display: flex; justify-content: space-between; align-items: baseline;
+  }
+  .total .k { font-weight: 600; }
+  .total .v { font-size: 1.5rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  button {
+    flex: 1; padding: 10px; font: inherit; font-weight: 600; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:hover { filter: brightness(.97); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kalkulator Harga</h1>
+  <p class="sub">Isi harga satuan, jumlah, dan diskon. Total dihitung otomatis.</p>
+
+  <div class="field">
+    <label for="harga">Harga satuan</label>
+    <div class="wrap pre"><span>Rp</span>
+      <input id="harga" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+    <div class="err" id="e-harga"></div>
+  </div>
+
+  <div class="field">
+    <label for="qty">Jumlah</label>
+    <input id="qty" type="number" min="0" step="1" inputmode="numeric" value="1">
+    <div class="err" id="e-qty"></div>
+  </div>
+
+  <div class="field">
+    <label for="disc">Diskon</label>
+    <div class="wrap suf"><span>%</span>
+      <input id="disc" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="0"></div>
+    <div class="err" id="e-disc"></div>
+  </div>
+
+  <div class="result" aria-live="polite">
+    <div class="row"><span class="k">Subtotal</span><span class="v" id="o-sub">Rp 0</span></div>
+    <div class="row disc"><span class="k">Diskon</span><span class="v" id="o-disc">- Rp 0</span></div>
+    <div class="total"><span class="k">Total</span><span class="v" id="o-total">Rp 0</span></div>
+  </div>
+
+  <div class="actions">
+    <button type="button" id="reset">Reset</button>
+    <button type="button" class="primary" id="copy">Salin ringkasan</button>
+  </div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const rp = n => "Rp " + Math.round(n).toLocaleString("id-ID");
+  const digits = s => s.replace(/[^\d]/g, "");
+
+  // Format harga with thousand separators while typing
+  $("harga").addEventListener("input", e => {
+    const d = digits(e.target.value);
+    e.target.value = d ? Number(d).toLocaleString("id-ID") : "";
+    calc();
+  });
+  ["qty", "disc"].forEach(id => $(id).addEventListener("input", calc));
+
+  function check(id, ok, msg) {
+    $(id).setAttribute("aria-invalid", ok ? "false" : "true");
+    $("e-" + id).textContent = ok ? "" : msg;
+    return ok;
+  }
+
+  let last = null;
+  function calc() {
+    const harga = Number(digits($("harga").value)) || 0;
+    const qty = $("qty").value === "" ? 0 : Number($("qty").value);
+    const disc = $("disc").value === "" ? 0 : Number($("disc").value);
+    const ok = [
+      check("qty", Number.isInteger(qty) && qty >= 0, "Jumlah harus bilangan bulat, 0 atau lebih."),
+      check("disc", disc >= 0 && disc <= 100, "Diskon harus 0 sampai 100."),
+    ].every(Boolean);
+    if (!ok) return;
+    const sub = harga * qty, potongan = sub * disc / 100, total = sub - potongan;
+    $("o-sub").textContent = rp(sub);
+    $("o-disc").textContent = "- " + rp(potongan);
+    $("o-total").textContent = rp(total);
+    last = { harga, qty, disc, sub, potongan, total };
+  }
+
+  $("reset").addEventListener("click", () => {
+    $("harga").value = ""; $("qty").value = 1; $("disc").value = 0; calc(); $("harga").focus();
+  });
+
+  $("copy").addEventListener("click", async () => {
+    if (!last) return;
+    const t = `Harga satuan: ${rp(last.harga)}\nJumlah: ${last.qty}\nSubtotal: ${rp(last.sub)}\n` +
+              `Diskon ${last.disc}%: - ${rp(last.potongan)}\nTotal: ${rp(last.total)}`;
+    try { await navigator.clipboard.writeText(t); $("copy").textContent = "Tersalin"; }
+    catch { $("copy").textContent = "Gagal menyalin"; }
+    setTimeout(() => $("copy").textContent = "Salin ringkasan", 1500);
+  });
+
+  calc();
+</script>
+</body>
+</html>
